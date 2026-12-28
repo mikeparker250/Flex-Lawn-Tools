@@ -43,27 +43,26 @@ const INSECT_INSPECTION = Object.freeze([
 const SMS_ASCII_RE = /^[\x0A\x20-\x7E]+$/;
 const DASH_RE = /[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/;
 
-const WEED_LINES = Object.freeze({
-  Clean: 'Weed pressure looked clean.',
-  Light: 'Light weed pressure was noted.',
-  Moderate: 'Moderate weed pressure was noted.',
-  Heavy: 'Heavy weed pressure was noted.',
-});
+const WEED_ACTION_LINE = 'We noted some weed pressure today, and the good news is weed control is already included in your 7 round lawn program. Today\'s Round 1 treatment is working on them now and our upcoming rounds will keep pushing them out.';
+const BARE_COOL_ACTION_LINE = 'We noticed bare or thin spots in your lawn today and recommend core aeration and overseeding at the ideal fall window to thicken those areas back up. Reply YES if you would like us to send a quote and get you on the list.';
+const BARE_WARM_ACTION_LINE = 'We noticed bare or thin spots in your lawn today and recommend core aeration in late spring once your turf is actively growing so it can fill back in. Reply YES if you would like us to send a quote and reserve a spot.';
+const GRUB_ACTION_LINE = 'We spotted possible signs of grub activity in your lawn today and recommend adding a targeted grub treatment to protect your roots before damage spreads. Reply YES if you would like us to send a quote and get that scheduled.';
 
-const HEALTH_LINES = Object.freeze({
-  'Thick and Healthy': 'The turf looked thick and healthy.',
-  'Normal Seasonal Dormancy': 'Normal seasonal dormancy was noted.',
-  'Thin Areas Noted': 'Thin areas were noted.',
-  'Bare Spots Noted': 'Bare spots were noted.',
-  'Shade or Drainage Stress': 'Shade or drainage stress was noted.',
-});
-
-const INSECT_LINES = Object.freeze({
-  Clear: 'The insect inspection was clear.',
-  'Minor Surface Insect Activity': 'Minor surface insect activity was noted.',
-  'Suspected Grub Activity (Follow Up Recommended)': 'Suspected grub activity was noted. Follow up recommended.',
-  'Active Turf Pest Found (Office Follow Up)': 'Active turf pest found. Office follow up.',
-});
+const REPEATED_SUMMARY_LINES = Object.freeze([
+  'Weed pressure looked clean.',
+  'Light weed pressure was noted.',
+  'Moderate weed pressure was noted.',
+  'Heavy weed pressure was noted.',
+  'The turf looked thick and healthy.',
+  'Normal seasonal dormancy was noted.',
+  'Thin areas were noted.',
+  'Bare spots were noted.',
+  'Shade or drainage stress was noted.',
+  'The insect inspection was clear.',
+  'Minor surface insect activity was noted.',
+  'Suspected grub activity was noted. Follow up recommended.',
+  'Active turf pest found. Office follow up.',
+]);
 
 function asText(value) {
   if (value == null) return '';
@@ -163,11 +162,32 @@ function validateReportCardInput(input) {
   };
 }
 
+function isWarmSeasonGrass(grassType) {
+  return grassType === 'Bermuda' || grassType === 'Zoysia';
+}
+
+function actionLinesFor(row) {
+  const lines = [];
+  if (row.weedPressure === 'Light' || row.weedPressure === 'Moderate' || row.weedPressure === 'Heavy') {
+    lines.push(WEED_ACTION_LINE);
+  }
+  if (row.turfHealth === 'Bare Spots Noted') {
+    lines.push(isWarmSeasonGrass(row.grassType) ? BARE_WARM_ACTION_LINE : BARE_COOL_ACTION_LINE);
+  }
+  if (row.insectInspection === 'Suspected Grub Activity (Follow Up Recommended)') {
+    lines.push(GRUB_ACTION_LINE);
+  }
+  return lines;
+}
+
 function assertSmsSafe(message) {
   const text = asText(message);
   if (!text) throw new Error('SMS message is empty');
   if (DASH_RE.test(text)) throw new Error('SMS message contains a dash');
   if (!SMS_ASCII_RE.test(text)) throw new Error('SMS message contains non ASCII characters');
+  for (const summary of REPEATED_SUMMARY_LINES) {
+    if (text.includes(summary)) throw new Error('SMS message contains a repeated summary line');
+  }
   return text;
 }
 
@@ -190,11 +210,15 @@ function formatReportCardSms(input) {
     'Weed pressure: ' + row.weedPressure,
     'Turf health: ' + row.turfHealth,
     'Insect inspection: ' + row.insectInspection,
-    '',
-    WEED_LINES[row.weedPressure],
-    HEALTH_LINES[row.turfHealth],
-    INSECT_LINES[row.insectInspection],
   ];
+  const actions = actionLinesFor(row);
+  if (actions.length) {
+    lines.push('');
+    for (let i = 0; i < actions.length; i++) {
+      if (i > 0) lines.push('');
+      lines.push(actions[i]);
+    }
+  }
   if (row.note) {
     lines.push('');
     lines.push('Note: ' + row.note);
@@ -236,6 +260,12 @@ module.exports = {
   TURF_HEALTH,
   INSECT_INSPECTION,
   SMS_ASCII_RE,
+  WEED_ACTION_LINE,
+  BARE_COOL_ACTION_LINE,
+  BARE_WARM_ACTION_LINE,
+  GRUB_ACTION_LINE,
+  REPEATED_SUMMARY_LINES,
+  actionLinesFor,
   toSmsAscii,
   oneLine,
   greetingName,

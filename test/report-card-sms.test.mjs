@@ -30,6 +30,12 @@ const PROBLEM = {
   note: 'Front yard thin near the drive — check later',
 };
 
+function assertNoRepeatedSummaries(message) {
+  for (const summary of sms.REPEATED_SUMMARY_LINES) {
+    assert.equal(message.includes(summary), false, summary);
+  }
+}
+
 function assertSmsSafe(message) {
   assert.equal(DASH_RE.test(message), false, message);
   assert.equal(ASCII_RE.test(message), true, message);
@@ -38,31 +44,108 @@ function assertSmsSafe(message) {
   assert.match(message, /479\.404\.0800/);
   assert.match(message, /Flex Lawn Care/);
   assert.match(message, /Flex Pest Control/);
+  assert.match(message, /Grass type:/);
+  assert.match(message, /Weed pressure:/);
+  assert.match(message, /Turf health:/);
+  assert.match(message, /Insect inspection:/);
+  assertNoRepeatedSummaries(message);
 }
 
-test('clean healthy lawn SMS is ASCII, dash free, and chip tied', () => {
+test('clean healthy lawn SMS keeps the 4 fields and omits repeated summary lines', () => {
   const formatted = sms.formatReportCardSms(CLEAN);
   assertSmsSafe(formatted.message);
   assert.match(formatted.message, /Hi K,/);
   assert.match(formatted.message, /Grass type: Bermuda/);
-  assert.match(formatted.message, /Weed pressure looked clean/);
-  assert.match(formatted.message, /thick and healthy/);
-  assert.match(formatted.message, /insect inspection was clear/);
+  assert.match(formatted.message, /Weed pressure: Clean/);
+  assert.match(formatted.message, /Turf health: Thick and Healthy/);
+  assert.match(formatted.message, /Insect inspection: Clear/);
+  assert.equal(formatted.message.includes(sms.WEED_ACTION_LINE), false);
+  assert.equal(formatted.message.includes(sms.BARE_WARM_ACTION_LINE), false);
+  assert.equal(formatted.message.includes(sms.BARE_COOL_ACTION_LINE), false);
+  assert.equal(formatted.message.includes(sms.GRUB_ACTION_LINE), false);
   assert.equal(formatted.charCount, formatted.message.length);
   assert.equal(formatted.fromLine, '479-404-0800');
   assert.equal(formatted.channel, 'crm_sms');
 });
 
-test('problem lawn SMS reports weeds, bare spots, suspected grubs, and a sanitized note', () => {
+test('Tall Fescue problem lawn includes weed, cool bare spot, and grub action lines plus a sanitized note', () => {
   const formatted = sms.formatReportCardSms(PROBLEM);
   assertSmsSafe(formatted.message);
   assert.match(formatted.message, /Hi Ana,/);
-  assert.match(formatted.message, /Heavy weed pressure was noted/);
-  assert.match(formatted.message, /Bare spots were noted/);
-  assert.match(formatted.message, /Suspected grub activity was noted. Follow up recommended/);
+  assert.match(formatted.message, /Grass type: Tall Fescue/);
+  assert.match(formatted.message, /Weed pressure: Heavy/);
+  assert.match(formatted.message, /Turf health: Bare Spots Noted/);
+  assert.equal(formatted.message.includes(sms.WEED_ACTION_LINE), true);
+  assert.equal(formatted.message.includes(sms.BARE_COOL_ACTION_LINE), true);
+  assert.equal(formatted.message.includes(sms.BARE_WARM_ACTION_LINE), false);
+  assert.equal(formatted.message.includes(sms.GRUB_ACTION_LINE), true);
   assert.match(formatted.message, /Note: Front yard thin near the drive check later/);
   assert.equal(formatted.message.includes('—'), false);
   assert.equal(formatted.toPhone, '4795550199');
+});
+
+test('weed action line appears for Light, Moderate, and Heavy, and not for Clean', () => {
+  for (const weedPressure of ['Light', 'Moderate', 'Heavy']) {
+    const formatted = sms.formatReportCardSms({ ...CLEAN, weedPressure });
+    assertSmsSafe(formatted.message);
+    assert.equal(formatted.message.includes(sms.WEED_ACTION_LINE), true, weedPressure);
+  }
+  const clean = sms.formatReportCardSms(CLEAN);
+  assert.equal(clean.message.includes(sms.WEED_ACTION_LINE), false);
+});
+
+test('bare spot copy branches Bermuda and Zoysia vs Tall Fescue and default grasses', () => {
+  for (const grassType of ['Bermuda', 'Zoysia']) {
+    const formatted = sms.formatReportCardSms({
+      ...CLEAN,
+      grassType,
+      turfHealth: 'Bare Spots Noted',
+    });
+    assertSmsSafe(formatted.message);
+    assert.equal(formatted.message.includes(sms.BARE_WARM_ACTION_LINE), true, grassType);
+    assert.equal(formatted.message.includes(sms.BARE_COOL_ACTION_LINE), false, grassType);
+  }
+  for (const grassType of ['Tall Fescue', 'Mixed Warm and Cool', 'Dormant or Not Sure']) {
+    const formatted = sms.formatReportCardSms({
+      ...CLEAN,
+      grassType,
+      turfHealth: 'Bare Spots Noted',
+    });
+    assertSmsSafe(formatted.message);
+    assert.equal(formatted.message.includes(sms.BARE_COOL_ACTION_LINE), true, grassType);
+    assert.equal(formatted.message.includes(sms.BARE_WARM_ACTION_LINE), false, grassType);
+  }
+});
+
+test('suspected grub chip adds the grub quote line and other insect chips do not', () => {
+  const suspected = sms.formatReportCardSms({
+    ...CLEAN,
+    insectInspection: 'Suspected Grub Activity (Follow Up Recommended)',
+  });
+  assertSmsSafe(suspected.message);
+  assert.equal(suspected.message.includes(sms.GRUB_ACTION_LINE), true);
+
+  for (const insectInspection of ['Clear', 'Minor Surface Insect Activity', 'Active Turf Pest Found (Office Follow Up)']) {
+    const formatted = sms.formatReportCardSms({ ...CLEAN, insectInspection });
+    assertSmsSafe(formatted.message);
+    assert.equal(formatted.message.includes(sms.GRUB_ACTION_LINE), false, insectInspection);
+  }
+});
+
+test('Bermuda light weeds and bare spots include weed and warm aeration lines only', () => {
+  const formatted = sms.formatReportCardSms({
+    customerName: 'Nguyen, Ana',
+    phone: '4795550199',
+    grassType: 'Bermuda',
+    weedPressure: 'Light',
+    turfHealth: 'Bare Spots Noted',
+    insectInspection: 'Clear',
+  });
+  assertSmsSafe(formatted.message);
+  assert.equal(formatted.message.includes(sms.WEED_ACTION_LINE), true);
+  assert.equal(formatted.message.includes(sms.BARE_WARM_ACTION_LINE), true);
+  assert.equal(formatted.message.includes(sms.BARE_COOL_ACTION_LINE), false);
+  assert.equal(formatted.message.includes(sms.GRUB_ACTION_LINE), false);
 });
 
 test('every approved chip combination stays dash free and ASCII', () => {
@@ -106,9 +189,23 @@ test('UI preview formatter matches the shared backend module', () => {
     phone: '1-479-555-0144',
     grassType: 'Mixed Warm and Cool',
     weedPressure: 'Moderate',
-    turfHealth: 'Shade or Drainage Stress',
-    insectInspection: 'Active Turf Pest Found (Office Follow Up)',
+    turfHealth: 'Bare Spots Noted',
+    insectInspection: 'Suspected Grub Activity (Follow Up Recommended)',
     note: 'Side yard wet',
+  }, {
+    customerName: 'Nguyen, Ana',
+    phone: '4795550199',
+    grassType: 'Bermuda',
+    weedPressure: 'Light',
+    turfHealth: 'Bare Spots Noted',
+    insectInspection: 'Clear',
+  }, {
+    customerName: 'Lee, Pat',
+    phone: '4795550111',
+    grassType: 'Zoysia',
+    weedPressure: 'Clean',
+    turfHealth: 'Bare Spots Noted',
+    insectInspection: 'Clear',
   }]) {
     const backend = sms.formatReportCardSms(sample);
     const ui = app.formatReportCardSms(sample);
