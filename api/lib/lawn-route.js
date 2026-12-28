@@ -194,6 +194,37 @@ function isPendingStatus(status) {
   return s === '0' || s === 'pending';
 }
 
+function isCompletedStatus(status) {
+  const s = asText(status).trim().toLowerCase();
+  return s === '1' || s === 'completed' || s === 'complete';
+}
+
+function stopIncluded(appt, includeCompleted) {
+  if (isPendingStatus(appt && appt.status)) return true;
+  return !!(includeCompleted && isCompletedStatus(appt && appt.status));
+}
+
+function stopStatusLabel(status) {
+  return isCompletedStatus(status) ? 'completed' : 'pending';
+}
+
+function customerPhone(customer) {
+  if (!customer || typeof customer !== 'object') return '';
+  const phone1 = asText(customer.phone1 || customer.phone).trim();
+  if (phone1) return phone1;
+  return asText(customer.phone2).trim();
+}
+
+function customerAddress(customer) {
+  if (!customer || typeof customer !== 'object') return '';
+  return [
+    asText(customer.address).trim(),
+    asText(customer.city).trim(),
+    asText(customer.state).trim(),
+    asText(customer.zip).trim(),
+  ].filter(Boolean).join(', ');
+}
+
 function routeEmployeeId(route) {
   if (!route || typeof route !== 'object') return null;
   return toId(route.assignedTech ?? route.assignedTechID ?? route.employeeID ?? route.techID);
@@ -254,7 +285,7 @@ function compareStops(a, b) {
   return (toId(a.appointmentID) || 0) - (toId(b.appointmentID) || 0);
 }
 
-function buildLawnRoute({ date, employeeID, routes, appointments, customers, notes, subscriptions, diagrams, sqftByCustomerMap }) {
+function buildLawnRoute({ date, employeeID, routes, appointments, customers, notes, subscriptions, diagrams, sqftByCustomerMap, includeCompleted, includeContact }) {
   const techId = toId(employeeID);
   const routeRows = [];
   const routeIds = [];
@@ -277,7 +308,7 @@ function buildLawnRoute({ date, employeeID, routes, appointments, customers, not
   for (const appt of appointments || []) {
     const appointmentID = recordId('appointment', appt);
     if (appointmentID != null && seenStops.has(appointmentID)) continue;
-    if (!isPendingStatus(appt && appt.status)) continue;
+    if (!stopIncluded(appt, includeCompleted)) continue;
     const apptDate = appt && (appt.date ?? appt.start ?? appt.appointmentDate);
     if (apptDate && !sameDay(apptDate, date)) continue;
     const routeID = toId(appt && appt.routeID);
@@ -332,7 +363,7 @@ function buildLawnRoute({ date, employeeID, routes, appointments, customers, not
     const round = roundFromServiceId(appointmentServiceId(appt));
     if (!round) reasons.push('Round not resolved from service type');
 
-    properties.push({
+    const row = {
       name: customerDisplayName(customer, customerID),
       sqft: measurement == null ? 0 : measurement,
       round,
@@ -344,7 +375,13 @@ function buildLawnRoute({ date, employeeID, routes, appointments, customers, not
       turf: flags.turf,
       confidence: reasons.length ? 'low' : 'high',
       needsReview: reasons,
-    });
+    };
+    if (includeContact) {
+      row.phone = customerPhone(customer);
+      row.address = customerAddress(customer);
+      row.status = stopStatusLabel(appt && appt.status);
+    }
+    properties.push(row);
   }
 
   const decision = decideRouteType(properties);
@@ -449,6 +486,8 @@ async function loadSubscriptions(post, subscriptionIds) {
 async function loadLawnRoute(config, options) {
   const date = options && options.date;
   const employeeID = toId(options && options.employeeID);
+  const includeCompleted = !!(options && options.includeCompleted);
+  const includeContact = !!(options && options.includeContact);
   if (!date || employeeID == null) throw new Error('date and employeeID are required');
   const post = createPoster(config);
 
@@ -471,19 +510,25 @@ async function loadLawnRoute(config, options) {
 
   let appointments = [];
   if (routeIDs.length) {
-    appointments = await searchAll(post, 'appointment', {
+    const searchBase = {
       officeIDs: OFFICE_ID,
       routeIDs,
       date: { operator: '=', value: date },
-      status: 0,
-    });
+    };
+    if (includeCompleted) {
+      const pending = await searchAll(post, 'appointment', { ...searchBase, status: 0 });
+      const completed = await searchAll(post, 'appointment', { ...searchBase, status: 1 });
+      appointments = pending.concat(completed);
+    } else {
+      appointments = await searchAll(post, 'appointment', { ...searchBase, status: 0 });
+    }
   }
 
   const customerIds = [];
   const seenCustomers = new Set();
   const fallbackSubIds = [];
   for (const appt of appointments) {
-    if (!isPendingStatus(appt && appt.status)) continue;
+    if (!stopIncluded(appt, includeCompleted)) continue;
     const id = toId(appt && appt.customerID);
     if (id == null || seenCustomers.has(id)) continue;
     seenCustomers.add(id);
@@ -504,7 +549,7 @@ async function loadLawnRoute(config, options) {
     if (id != null) redCustomers.add(id);
   }
   for (const appt of appointments) {
-    if (!isPendingStatus(appt && appt.status)) continue;
+    if (!stopIncluded(appt, includeCompleted)) continue;
     const customerID = toId(appt && appt.customerID);
     if (customerID == null || redCustomers.has(customerID)) continue;
     const subscriptionID = toId(appt && appt.subscriptionID);
@@ -523,6 +568,8 @@ async function loadLawnRoute(config, options) {
     subscriptions,
     diagrams: [],
     sqftByCustomerMap,
+    includeCompleted,
+    includeContact,
   });
 }
 
@@ -545,4 +592,8 @@ module.exports = {
   DIAGRAM_CACHE_MS,
   customerDisplayName,
   showTechOn,
+  isPendingStatus,
+  isCompletedStatus,
+  customerPhone,
+  customerAddress,
 };

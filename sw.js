@@ -1,4 +1,4 @@
-const CACHE = 'flex-mix-v80';
+const CACHE = 'flex-mix-v81';
 const STATIC = [
   '/icon-512.png',
   '/manifest.json',
