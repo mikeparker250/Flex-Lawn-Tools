@@ -599,6 +599,70 @@ header h1 {
   outline: none; cursor: pointer; flex-shrink: 0; max-width: 62px;
 }
 .round-mini-select:focus { border-color: var(--green); }
+
+/* ─── VIEW TABS + ROUND 1 REPORT CARD ─── */
+.view-tabs {
+  display: flex; gap: 8px; padding: 10px 16px 0; flex-shrink: 0;
+}
+.view-tab {
+  flex: 1; min-height: 44px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.12); background: var(--bg2);
+  color: var(--text2); font-family: var(--font-display); font-weight: 700;
+  font-size: 14px; letter-spacing: 0.4px; cursor: pointer;
+}
+.view-tab.active {
+  border-color: var(--green); background: var(--green-glow); color: var(--green);
+}
+.rc-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.rc-toolbar input, .rc-field input, .rc-field textarea {
+  width: 100%; background: var(--bg3); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 8px; color: var(--text); padding: 12px;
+  font-size: 16px; outline: none;
+}
+.rc-toolbar input:focus, .rc-field input:focus { border-color: var(--green); }
+.rc-sync-btn, .rc-action-btn {
+  min-height: 48px; border: none; border-radius: 8px; cursor: pointer;
+  font-family: var(--font-display); font-weight: 700; font-size: 16px;
+  letter-spacing: 0.4px; padding: 12px 14px;
+}
+.rc-sync-btn { background: var(--green); color: #000; white-space: nowrap; }
+.rc-stop {
+  width: 100%; text-align: left; background: var(--bg2);
+  border: 1px solid rgba(255,255,255,0.08); border-radius: var(--radius);
+  padding: 14px; margin-bottom: 8px; color: var(--text); cursor: pointer;
+}
+.rc-stop.selected { border-color: var(--green); background: var(--green-glow); }
+.rc-stop.done { opacity: 0.78; }
+.rc-stop-name { font-size: 16px; font-weight: 600; }
+.rc-stop-meta { font-size: 12px; color: var(--text2); margin-top: 4px; font-family: var(--font-mono); }
+.rc-badge {
+  display: inline-block; font-family: var(--font-display); font-weight: 700;
+  font-size: 11px; letter-spacing: 0.8px; padding: 3px 7px; border-radius: 4px;
+  margin-left: 6px;
+}
+.rc-badge.pending { background: rgba(255,200,0,0.12); color: #ffc800; }
+.rc-badge.completed { background: rgba(0,255,71,0.12); color: var(--green); }
+.rc-badge.sent { background: rgba(100,180,255,0.12); color: #64b4ff; }
+.rc-chips { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.rc-chip {
+  min-height: 52px; width: 100%; text-align: left; padding: 12px 14px;
+  border-radius: 10px; border: 2px solid rgba(255,255,255,0.10);
+  background: var(--bg2); color: var(--text); font-size: 16px; font-weight: 600;
+  cursor: pointer;
+}
+.rc-chip.selected { border-color: var(--green); background: var(--green-glow); color: var(--green); }
+.rc-preview {
+  background: var(--bg2); border: 1px solid var(--green-border); border-radius: var(--radius);
+  padding: 14px; white-space: pre-wrap; font-family: var(--font-mono);
+  font-size: 13px; line-height: 1.45; color: var(--text); margin: 8px 0 12px;
+}
+.rc-actions { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.rc-action-btn.primary { background: var(--green); color: #000; }
+.rc-action-btn.secondary { background: var(--bg3); color: var(--text); border: 1px solid rgba(255,255,255,0.12); }
+.rc-action-btn:disabled { opacity: 0.38; cursor: not-allowed; filter: grayscale(0.4); }
+.rc-field { margin-bottom: 10px; }
+.rc-field label { display: block; font-size: 11px; font-family: var(--font-mono); color: var(--text3); letter-spacing: 1px; margin-bottom: 6px; }
+.rc-hint { font-size: 12px; color: var(--text2); margin: -8px 0 12px; }
 </style>
 </head>
 <body>
@@ -671,6 +735,10 @@ header h1 {
     <button class="icon-btn" id="install-header-btn" title="Install App" style="font-size:13px;width:auto;padding:0 10px;gap:4px">⬇ Install</button>
     <button class="icon-btn" id="settings-btn" title="About">⚙</button>
   </header>
+  <div class="view-tabs" id="view-tabs">
+    <button type="button" class="view-tab active" id="tab-mix">Flex Mix</button>
+    <button type="button" class="view-tab" id="tab-report">Round 1 Report Card</button>
+  </div>
   <main id="main-content"></main>
   <footer class="brand-footer">
     <img src="icon-512.png" alt="Flex" />
@@ -1238,6 +1306,30 @@ const state = {
   coolR5SpotGal: '',
   // Bag on hand — session only. Custom last-used lives in localStorage, not here as doctrine.
   bagOnHand: {},
+  mixScreen: 'step1',
+  rcDate: '',
+  rcEmployeeID: '10254',
+  rcStops: [],
+  rcLoading: false,
+  rcError: null,
+  rcSelectedKey: '',
+  rcCustomerName: '',
+  rcPhone: '',
+  rcAddress: '',
+  rcAppointmentID: null,
+  rcCustomerID: null,
+  rcGrassType: '',
+  rcWeedPressure: '',
+  rcTurfHealth: '',
+  rcInsectInspection: '',
+  rcNote: '',
+  rcTurfHint: '',
+  rcCsvText: '',
+  rcManualName: '',
+  rcManualPhone: '',
+  rcManualAddress: '',
+  rcSubmitMsg: '',
+  rcDryRun: true,
 };
 
 // App clock for the cool R5 recipe window only.
@@ -3851,7 +3943,9 @@ function render() {
   const main = document.getElementById('main-content');
   if (!main) return;
 
-  if (state.isLoading) { main.innerHTML = renderLoading(); return; }
+  syncViewTabs();
+
+  if (state.isLoading && state.screen !== 'reportcard') { main.innerHTML = renderLoading(); return; }
 
   switch(state.screen) {
     case 'step1': main.innerHTML = renderStep1(); break;
@@ -3861,6 +3955,7 @@ function render() {
     case 'fly': main.innerHTML = renderFly(); break;
     case 'reservice': main.innerHTML = renderReserviceScreen(); break;
     case 'orderplanner': main.innerHTML = renderOrderPlanner(); break;
+    case 'reportcard': main.innerHTML = renderReportCard(); break;
   }
 
   attachEvents();
@@ -3897,6 +3992,7 @@ function updateRsWeedList() {
 }
 
 function attachEvents() {
+  bindReportCardEvents();
   // Cool R5 spot-treat: scale the per-gallon backpack amounts in place.
   const spotGal = document.getElementById('cool-r5-spot-gal');
   if (spotGal) {
@@ -4153,6 +4249,7 @@ document.getElementById('restart-header-btn')?.addEventListener('click', () => {
   state.flyMode='round'; state.rsTurfType=null; state.rsSelectedWeeds=[]; state.rsWeedSearch='';
   state.feedMode={};
   resetLeftoverState();
+  if (state.screen === 'reportcard') state.screen = 'step1';
   render();
 });
 
@@ -4243,10 +4340,12 @@ const BACK_MAP = {
   fly:        'step1',
   reservice:  'step1',
   orderplanner:'step1',
+  reportcard: 'step1',
 };
 
 function navigateTo(screen, opts={}) {
   const prev = state.screen;
+  if (prev !== 'reportcard') state.mixScreen = prev;
   state.screen = screen;
   // Push a history entry so popstate fires on Android back
   history.pushState({ screen, prev }, '', '');
@@ -5735,6 +5834,574 @@ window.BAG_QUICK_PICKS = BAG_QUICK_PICKS;
 window.BAG_TECH_SPREADER = BAG_TECH_SPREADER;
 window.calcBagOnHand = calcBagOnHand;
 window.renderBagResultBody = renderBagResultBody;
+
+// ═══════════════════════════════════════════════════════════
+//  ROUND 1 REPORT CARD
+//  Mirrored from api/lib/report-card-sms.js so preview matches the backend.
+// ═══════════════════════════════════════════════════════════
+const RC_FROM_LINE = '479-404-0800';
+const RC_FROM_LINE_SMS = '479.404.0800';
+const RC_GRASS_TYPES = ['Bermuda','Zoysia','Tall Fescue','Mixed Warm and Cool','Dormant or Not Sure'];
+const RC_WEED_PRESSURE = ['Clean','Light','Moderate','Heavy'];
+const RC_TURF_HEALTH = ['Thick and Healthy','Normal Seasonal Dormancy','Thin Areas Noted','Bare Spots Noted','Shade or Drainage Stress'];
+const RC_INSECT_INSPECTION = ['Clear','Minor Surface Insect Activity','Suspected Grub Activity (Follow Up Recommended)','Active Turf Pest Found (Office Follow Up)'];
+const RC_WEED_ACTION_LINE = 'We noted some weed pressure today, and the good news is weed control is already included in your 7 round lawn program. Today\'s Round 1 treatment is working on them now and our upcoming rounds will keep pushing them out.';
+const RC_BARE_COOL_ACTION_LINE = 'We noticed bare or thin spots in your lawn today and recommend core aeration and overseeding at the ideal fall window to thicken those areas back up. Reply YES if you would like us to send a quote and get you on the list.';
+const RC_BARE_WARM_ACTION_LINE = 'We noticed bare or thin spots in your lawn today and recommend core aeration in late spring once your turf is actively growing so it can fill back in. Reply YES if you would like us to send a quote and reserve a spot.';
+const RC_GRUB_ACTION_LINE = 'We spotted possible signs of grub activity in your lawn today and recommend adding a targeted grub treatment to protect your roots before damage spreads. Reply YES if you would like us to send a quote and get that scheduled.';
+const RC_REPEATED_SUMMARY_LINES = [
+  'Weed pressure looked clean.',
+  'Light weed pressure was noted.',
+  'Moderate weed pressure was noted.',
+  'Heavy weed pressure was noted.',
+  'The turf looked thick and healthy.',
+  'Normal seasonal dormancy was noted.',
+  'Thin areas were noted.',
+  'Bare spots were noted.',
+  'Shade or drainage stress was noted.',
+  'The insect inspection was clear.',
+  'Minor surface insect activity was noted.',
+  'Suspected grub activity was noted. Follow up recommended.',
+  'Active turf pest found. Office follow up.',
+];
+function rcActionLinesFor(row) {
+  const lines = [];
+  if (row.weedPressure === 'Light' || row.weedPressure === 'Moderate' || row.weedPressure === 'Heavy') {
+    lines.push(RC_WEED_ACTION_LINE);
+  }
+  if (row.turfHealth === 'Bare Spots Noted') {
+    lines.push((row.grassType === 'Bermuda' || row.grassType === 'Zoysia') ? RC_BARE_WARM_ACTION_LINE : RC_BARE_COOL_ACTION_LINE);
+  }
+  if (row.insectInspection === 'Suspected Grub Activity (Follow Up Recommended)') {
+    lines.push(RC_GRUB_ACTION_LINE);
+  }
+  return lines;
+}
+
+function rcAsText(value) {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}
+function toSmsAscii(value) {
+  return rcAsText(value)
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D-]/g, ' ')
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2022\u2023\u25E6\u2043\u2219]/g, ' ')
+    .replace(/[^\x0A\x20-\x7E]/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .trim();
+}
+function rcOneLine(value) {
+  return toSmsAscii(value).replace(/\n+/g, ' ').replace(/[ \t]+/g, ' ').trim();
+}
+function rcGreetingName(customerName) {
+  const clean = rcOneLine(customerName);
+  if (!clean) return 'there';
+  const comma = clean.indexOf(',');
+  if (comma >= 0) {
+    const first = clean.slice(comma + 1).trim();
+    if (first) return first.split(/\s+/)[0];
+  }
+  return clean.split(/\s+/)[0];
+}
+function rcNormalizePhone(phone) {
+  let digits = rcAsText(phone).replace(/\D+/g, '');
+  if (digits.length === 11 && digits.charAt(0) === '1') digits = digits.slice(1);
+  if (digits.length !== 10) return null;
+  return digits;
+}
+function rcAllowed(list, value) { return list.indexOf(value) !== -1; }
+function validateReportCardInput(input) {
+  const errors = [];
+  const customerName = rcOneLine(input && input.customerName);
+  const phone = rcNormalizePhone(input && (input.phone || input.toPhone || input.phoneNumber));
+  const grassType = rcOneLine(input && input.grassType);
+  const weedPressure = rcOneLine(input && input.weedPressure);
+  const turfHealth = rcOneLine(input && input.turfHealth);
+  const insectInspection = rcOneLine(input && input.insectInspection);
+  const note = rcOneLine(input && input.note).slice(0, 140);
+  const address = rcOneLine(input && input.address);
+  if (!customerName) errors.push('customerName is required');
+  if (!phone) errors.push('phone must be a 10 digit US number');
+  if (!rcAllowed(RC_GRASS_TYPES, grassType)) errors.push('grassType is invalid');
+  if (!rcAllowed(RC_WEED_PRESSURE, weedPressure)) errors.push('weedPressure is invalid');
+  if (!rcAllowed(RC_TURF_HEALTH, turfHealth)) errors.push('turfHealth is invalid');
+  if (!rcAllowed(RC_INSECT_INSPECTION, insectInspection)) errors.push('insectInspection is invalid');
+  return {
+    ok: errors.length === 0,
+    errors,
+    value: { customerName, phone, address, grassType, weedPressure, turfHealth, insectInspection, note },
+  };
+}
+function formatReportCardSms(input) {
+  const checked = validateReportCardInput(input);
+  if (!checked.ok) {
+    const err = new Error(checked.errors.join('; '));
+    err.errors = checked.errors;
+    throw err;
+  }
+  const row = checked.value;
+  const lines = [
+    'Flex Lawn Care Round 1 Report Card',
+    '',
+    'Hi ' + rcGreetingName(row.customerName) + ',',
+    '',
+    'Your Round 1 lawn visit is complete. Here is the report card from today.',
+    '',
+    'Grass type: ' + row.grassType,
+    'Weed pressure: ' + row.weedPressure,
+    'Turf health: ' + row.turfHealth,
+    'Insect inspection: ' + row.insectInspection,
+  ];
+  const actions = rcActionLinesFor(row);
+  if (actions.length) {
+    lines.push('');
+    for (let i = 0; i < actions.length; i++) {
+      if (i > 0) lines.push('');
+      lines.push(actions[i]);
+    }
+  }
+  if (row.note) {
+    lines.push('');
+    lines.push('Note: ' + row.note);
+  }
+  lines.push('');
+  lines.push('Thank you for choosing Flex Lawn Care.');
+  lines.push('Questions? Call or text ' + RC_FROM_LINE_SMS + '.');
+  lines.push('');
+  lines.push('Flex Pest Control');
+  const message = lines.join('\n');
+  if (/[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/.test(message)) throw new Error('SMS message contains a dash');
+  if (!/^[\x0A\x20-\x7E]+$/.test(message)) throw new Error('SMS message contains non ASCII characters');
+  for (const summary of RC_REPEATED_SUMMARY_LINES) {
+    if (message.includes(summary)) throw new Error('SMS message contains a repeated summary line');
+  }
+  return {
+    message,
+    charCount: message.length,
+    channel: 'crm_sms',
+    fromLine: RC_FROM_LINE,
+    fromLineSms: RC_FROM_LINE_SMS,
+    toPhone: row.phone,
+    customerName: row.customerName,
+  };
+}
+function previewReportCardSms(input) {
+  try { return { ok: true, ...formatReportCardSms(input) }; }
+  catch (err) { return { ok: false, errors: err.errors || [err.message || 'Unable to format SMS'] }; }
+}
+
+function chicagoIsoDate(d) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Chicago',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d || new Date());
+  } catch (e) {
+    return localIsoDate(d || new Date());
+  }
+}
+function rcEsc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function rcStopKey(stop) {
+  if (stop && stop.appointmentID != null) return 'appt:' + stop.appointmentID;
+  if (stop && stop.customerID != null) return 'cust:' + stop.customerID;
+  return 'manual:' + rcOneLine(stop && stop.name) + ':' + (rcNormalizePhone(stop && stop.phone) || rcOneLine(stop && stop.phone));
+}
+function rcSentMap() {
+  const date = state.rcDate || chicagoIsoDate();
+  try {
+    const raw = localStorage.getItem('flex_r1_report_cards_' + date);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (e) { return {}; }
+}
+function rcMarkSent(key, payload) {
+  const date = state.rcDate || chicagoIsoDate();
+  const map = rcSentMap();
+  map[key] = payload || { at: Date.now() };
+  try { localStorage.setItem('flex_r1_report_cards_' + date, JSON.stringify(map)); } catch (e) {}
+}
+function rcCurrentPayload() {
+  return {
+    customerName: state.rcCustomerName,
+    phone: state.rcPhone,
+    address: state.rcAddress,
+    grassType: state.rcGrassType,
+    weedPressure: state.rcWeedPressure,
+    turfHealth: state.rcTurfHealth,
+    insectInspection: state.rcInsectInspection,
+    note: state.rcNote,
+    appointmentID: state.rcAppointmentID,
+    customerID: state.rcCustomerID,
+  };
+}
+function rcFormReady() {
+  return previewReportCardSms(rcCurrentPayload()).ok;
+}
+function rcGrassFromTurf(turf) {
+  if (turf === 'cool') return 'Tall Fescue';
+  if (turf === 'mixed') return 'Mixed Warm and Cool';
+  return '';
+}
+function parseReportCardCsv(text) {
+  const rows = [];
+  const lines = String(text || '').split(/\r?\n/);
+  for (const line of lines) {
+    const raw = line.trim();
+    if (!raw) continue;
+    const cells = raw.split(/\t|,/).map(cell => cell.trim().replace(/^"|"$/g, ''));
+    if (!cells.length) continue;
+    const head = (cells[0] || '').toLowerCase();
+    if (rows.length === 0 && (head === 'customer name' || head === 'name' || head === 'customer')) continue;
+    const name = cells[0] || '';
+    const phone = cells[1] || '';
+    const address = cells[2] || '';
+    if (!name && !phone) continue;
+    rows.push({
+      name,
+      phone,
+      address,
+      appointmentID: null,
+      customerID: null,
+      status: 'manual',
+      turf: '',
+      round: 'R1',
+      source: 'csv',
+    });
+  }
+  return rows;
+}
+function syncViewTabs() {
+  const mix = document.getElementById('tab-mix');
+  const report = document.getElementById('tab-report');
+  const onReport = state.screen === 'reportcard';
+  if (mix) mix.classList.toggle('active', !onReport);
+  if (report) report.classList.toggle('active', onReport);
+}
+function openMixTab() {
+  const next = state.mixScreen && state.mixScreen !== 'reportcard' ? state.mixScreen : 'step1';
+  navigateTo(next);
+}
+function openReportCardTab() {
+  if (!state.rcDate) state.rcDate = chicagoIsoDate();
+  if (!state.rcEmployeeID) state.rcEmployeeID = '10254';
+  navigateTo('reportcard');
+  if (!state.rcStops.length && !state.rcLoading) syncReportCardRoute();
+}
+function rcChipGroup(title, field, options) {
+  return `
+    <div class="section-header">${title}</div>
+    <div class="rc-chips">
+      ${options.map(opt => `<button type="button" class="rc-chip${state[field] === opt ? ' selected' : ''}" data-rc-field="${rcEsc(field)}" data-rc-value="${rcEsc(opt)}">${rcEsc(opt)}</button>`).join('')}
+    </div>`;
+}
+function rcPick(field, value) {
+  state[field] = value;
+  state.rcSubmitMsg = '';
+  render();
+}
+function rcSelectStop(key) {
+  const stop = (state.rcStops || []).find(row => rcStopKey(row) === key);
+  if (!stop) return;
+  state.rcSelectedKey = key;
+  state.rcCustomerName = stop.name || '';
+  state.rcPhone = stop.phone || '';
+  state.rcAddress = stop.address || '';
+  state.rcAppointmentID = stop.appointmentID == null ? null : stop.appointmentID;
+  state.rcCustomerID = stop.customerID == null ? null : stop.customerID;
+  state.rcTurfHint = stop.turf || '';
+  const hinted = rcGrassFromTurf(stop.turf);
+  state.rcGrassType = hinted || '';
+  state.rcWeedPressure = '';
+  state.rcTurfHealth = '';
+  state.rcInsectInspection = '';
+  state.rcNote = '';
+  state.rcSubmitMsg = '';
+  render();
+}
+function rcAddManualStop() {
+  const name = (document.getElementById('rc-manual-name')?.value || state.rcManualName || '').trim();
+  const phone = (document.getElementById('rc-manual-phone')?.value || state.rcManualPhone || '').trim();
+  const address = (document.getElementById('rc-manual-address')?.value || state.rcManualAddress || '').trim();
+  if (!name || !rcNormalizePhone(phone)) {
+    state.rcError = 'Enter a customer name and a 10 digit phone number.';
+    render();
+    return;
+  }
+  const stop = { name, phone, address, appointmentID: null, customerID: null, status: 'manual', turf: '', round: 'R1', source: 'manual' };
+  state.rcStops = [stop].concat(state.rcStops || []);
+  state.rcManualName = '';
+  state.rcManualPhone = '';
+  state.rcManualAddress = '';
+  state.rcError = null;
+  rcSelectStop(rcStopKey(stop));
+}
+function rcApplyCsv(text) {
+  const rows = parseReportCardCsv(text);
+  if (!rows.length) {
+    state.rcError = 'No customer rows found in that CSV.';
+    render();
+    return;
+  }
+  const existing = new Set((state.rcStops || []).map(rcStopKey));
+  for (const row of rows) {
+    const key = rcStopKey(row);
+    if (!existing.has(key)) {
+      state.rcStops.push(row);
+      existing.add(key);
+    }
+  }
+  state.rcCsvText = '';
+  state.rcError = null;
+  render();
+}
+async function syncReportCardRoute() {
+  const dateEl = document.getElementById('rc-date');
+  const empEl = document.getElementById('rc-employee');
+  state.rcDate = (dateEl && dateEl.value) || state.rcDate || chicagoIsoDate();
+  state.rcEmployeeID = ((empEl && empEl.value) || state.rcEmployeeID || '10254').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(state.rcDate) || !/^\d+$/.test(state.rcEmployeeID)) {
+    state.rcError = 'Enter a date and FieldRoutes employee ID.';
+    render();
+    return;
+  }
+  state.rcLoading = true;
+  state.rcError = null;
+  render();
+  try {
+    const url = '/api/fieldroutes-lawn-route?date=' + encodeURIComponent(state.rcDate)
+      + '&employeeID=' + encodeURIComponent(state.rcEmployeeID)
+      + '&includeCompleted=1&includeContact=1';
+    const res = await fetch(url, { cache: 'no-store' });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !Array.isArray(data.properties)) {
+      state.rcError = (data && data.error) || 'FieldRoutes sync failed. Paste a CSV or add the stop manually.';
+      return;
+    }
+    const pulled = data.properties
+      .filter(row => row && row.round === 'R1')
+      .map(row => ({
+        name: row.name || 'Unknown',
+        phone: row.phone || '',
+        address: row.address || '',
+        appointmentID: row.appointmentID == null ? null : row.appointmentID,
+        customerID: row.customerID == null ? null : row.customerID,
+        status: row.status === 'completed' ? 'completed' : 'pending',
+        turf: row.turf === 'cool' || row.turf === 'mixed' || row.turf === 'warm' ? row.turf : '',
+        round: row.round || 'R1',
+        source: 'fieldroutes',
+      }));
+    const manuals = (state.rcStops || []).filter(row => row.source === 'manual' || row.source === 'csv');
+    state.rcStops = pulled.concat(manuals);
+    if (!pulled.length) state.rcError = 'No Round 1 stops found for that date. Paste a CSV or add the stop manually.';
+  } catch (e) {
+    state.rcError = 'FieldRoutes sync failed. Paste a CSV or add the stop manually.';
+  } finally {
+    state.rcLoading = false;
+    render();
+  }
+}
+function rcPreviewText() {
+  const preview = previewReportCardSms(rcCurrentPayload());
+  if (preview.ok) return preview.message;
+  return 'Tap all 4 findings to preview the text.';
+}
+async function rcSubmitDryRun() {
+  const payload = rcCurrentPayload();
+  const preview = previewReportCardSms(payload);
+  if (!preview.ok) {
+    state.rcSubmitMsg = preview.errors.join(' ');
+    render();
+    return;
+  }
+  state.rcSubmitMsg = 'Saving preview...';
+  render();
+  try {
+    const res = await fetch('/api/report-card-submit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || !data.ok) {
+      state.rcSubmitMsg = (data && data.error) || 'Preview failed';
+      render();
+      return;
+    }
+    rcMarkSent(state.rcSelectedKey || rcStopKey(payload), { at: Date.now(), dryRun: !!data.dryRun });
+    state.rcDryRun = data.dryRun !== false;
+    state.rcSubmitMsg = data.dryRun
+      ? 'Preview saved. Dry run only. No live text was sent.'
+      : 'Report card text sent from the Flex line.';
+  } catch (e) {
+    state.rcSubmitMsg = 'Preview failed. You can still copy or share the text.';
+  }
+  render();
+}
+async function rcCopyText() {
+  const preview = previewReportCardSms(rcCurrentPayload());
+  if (!preview.ok) {
+    state.rcSubmitMsg = 'Tap all 4 findings before copying.';
+    render();
+    return;
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(preview.message);
+    state.rcSubmitMsg = 'Text copied.';
+  } catch (e) {
+    state.rcSubmitMsg = 'Copy failed. Use Share instead.';
+  }
+  render();
+}
+async function rcShareText() {
+  const preview = previewReportCardSms(rcCurrentPayload());
+  if (!preview.ok) {
+    state.rcSubmitMsg = 'Tap all 4 findings before sharing.';
+    render();
+    return;
+  }
+  try {
+    if (navigator.share) await navigator.share({ text: preview.message, title: 'Round 1 Report Card' });
+    else await rcCopyText();
+    state.rcSubmitMsg = 'Share sheet opened.';
+  } catch (e) {
+    state.rcSubmitMsg = 'Share cancelled.';
+  }
+  render();
+}
+function renderReportCard() {
+  if (!state.rcDate) state.rcDate = chicagoIsoDate();
+  if (!state.rcEmployeeID) state.rcEmployeeID = '10254';
+  const sent = rcSentMap();
+  const stops = state.rcStops || [];
+  const selected = stops.find(row => rcStopKey(row) === state.rcSelectedKey) || null;
+  const preview = previewReportCardSms(rcCurrentPayload());
+  const ready = preview.ok;
+  const sendLabel = state.rcDryRun === false ? 'Send Report Card Text' : 'Send Report Card Text (Preview / Dry Run)';
+  const hint = state.rcTurfHint
+    ? `<div class="rc-hint">FieldRoutes turf hint: ${rcEsc(state.rcTurfHint)}. Tap a grass type to override.</div>`
+    : '';
+  return `
+  <div class="step-label">ELI EDENS · ROUND 1</div>
+  <div class="step-title">Lawn Report Card</div>
+  <div class="rc-toolbar">
+    <input id="rc-date" type="date" value="${rcEsc(state.rcDate)}" />
+    <button type="button" class="rc-sync-btn" id="rc-sync-btn">${state.rcLoading ? 'Syncing...' : 'Sync Route'}</button>
+  </div>
+  <div class="rc-field">
+    <label>TECH EMPLOYEE ID</label>
+    <input id="rc-employee" inputmode="numeric" value="${rcEsc(state.rcEmployeeID)}" />
+  </div>
+  ${state.rcError ? `<div class="alert-box alert-warn">${rcEsc(state.rcError)}</div>` : ''}
+  <div class="section-header">Today's Round 1 Stops</div>
+  <div id="rc-stop-list">
+    ${stops.length ? stops.map(stop => {
+      const key = rcStopKey(stop);
+      const done = !!sent[key];
+      const status = stop.status === 'completed' ? 'completed' : (stop.status === 'manual' ? 'pending' : 'pending');
+      const statusLabel = stop.source === 'fieldroutes' ? (stop.status === 'completed' ? 'COMPLETED' : 'PENDING') : 'MANUAL';
+      return `<button type="button" class="rc-stop${state.rcSelectedKey === key ? ' selected' : ''}${done ? ' done' : ''}" data-rc-stop="${rcEsc(key)}">
+        <div class="rc-stop-name">${rcEsc(stop.name)}<span class="rc-badge ${status}">${statusLabel}</span>${done ? '<span class="rc-badge sent">SENT</span>' : ''}</div>
+        <div class="rc-stop-meta">${rcEsc(stop.phone || 'No phone')} ${stop.address ? ' · ' + rcEsc(stop.address) : ''}</div>
+      </button>`;
+    }).join('') : `<div class="alert-box alert-info">Sync Eli's Round 1 route, or add a customer below.</div>`}
+  </div>
+  <div class="section-header">CSV or Manual Fallback</div>
+  <div class="rc-field">
+    <label>PASTE CSV: NAME, PHONE, ADDRESS</label>
+    <textarea id="rc-csv" rows="3" style="width:100%;background:var(--bg3);border:1px solid rgba(255,255,255,0.12);border-radius:8px;color:var(--text);padding:12px;font-size:16px">${rcEsc(state.rcCsvText)}</textarea>
+  </div>
+  <div class="rc-toolbar">
+    <button type="button" class="rc-action-btn secondary" id="rc-csv-btn" style="flex:1">Add CSV Rows</button>
+    <label class="rc-action-btn secondary" style="flex:1;display:flex;align-items:center;justify-content:center">
+      Upload CSV
+      <input id="rc-csv-file" type="file" accept=".csv,text/csv,text/plain" style="display:none" />
+    </label>
+  </div>
+  <div class="rc-field"><label>CUSTOMER NAME</label><input id="rc-manual-name" value="${rcEsc(state.rcManualName)}" /></div>
+  <div class="rc-field"><label>PHONE NUMBER</label><input id="rc-manual-phone" inputmode="tel" value="${rcEsc(state.rcManualPhone)}" /></div>
+  <div class="rc-field"><label>ADDRESS (OPTIONAL)</label><input id="rc-manual-address" value="${rcEsc(state.rcManualAddress)}" /></div>
+  <button type="button" class="rc-action-btn secondary" id="rc-manual-btn" style="width:100%;margin-bottom:16px">Add Manual Stop</button>
+  ${selected ? `
+    <div class="section-header">Report Card for ${rcEsc(state.rcCustomerName)}</div>
+    ${hint}
+    ${rcChipGroup('Grass Type', 'rcGrassType', RC_GRASS_TYPES)}
+    ${rcChipGroup('Weed Pressure', 'rcWeedPressure', RC_WEED_PRESSURE)}
+    ${rcChipGroup('Turf Health and Bare Spots', 'rcTurfHealth', RC_TURF_HEALTH)}
+    ${rcChipGroup('Grub and Surface Insect Inspection', 'rcInsectInspection', RC_INSECT_INSPECTION)}
+    <div class="rc-field">
+      <label>OPTIONAL 1 LINE NOTE</label>
+      <input id="rc-note" maxlength="140" value="${rcEsc(state.rcNote)}" />
+    </div>
+    <div class="section-header">SMS Preview</div>
+    <div class="rc-preview" id="rc-sms-preview">${rcEsc(ready ? preview.message : 'Tap all 4 findings to preview the text.')}</div>
+    <div class="rc-actions">
+      <button type="button" class="rc-action-btn primary" id="rc-send-btn" ${ready ? '' : 'disabled'}>${sendLabel}</button>
+      <button type="button" class="rc-action-btn secondary" id="rc-copy-btn" ${ready ? '' : 'disabled'}>Copy Text</button>
+      <button type="button" class="rc-action-btn secondary" id="rc-share-btn" ${ready ? '' : 'disabled'}>Share</button>
+    </div>
+    ${state.rcSubmitMsg ? `<div class="alert-box alert-info">${rcEsc(state.rcSubmitMsg)}</div>` : ''}
+  ` : ''}
+  `;
+}
+function bindReportCardEvents() {
+  document.querySelectorAll('[data-rc-field]').forEach(btn => {
+    btn.addEventListener('click', () => rcPick(btn.getAttribute('data-rc-field'), btn.getAttribute('data-rc-value')));
+  });
+  document.querySelectorAll('[data-rc-stop]').forEach(btn => {
+    btn.addEventListener('click', () => rcSelectStop(btn.getAttribute('data-rc-stop')));
+  });
+  document.getElementById('rc-sync-btn')?.addEventListener('click', () => syncReportCardRoute());
+  document.getElementById('rc-csv-btn')?.addEventListener('click', () => {
+    rcApplyCsv(document.getElementById('rc-csv')?.value || '');
+  });
+  document.getElementById('rc-csv-file')?.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => rcApplyCsv(String(reader.result || ''));
+    reader.readAsText(file);
+  });
+  document.getElementById('rc-manual-btn')?.addEventListener('click', () => rcAddManualStop());
+  document.getElementById('rc-manual-name')?.addEventListener('input', (e) => { state.rcManualName = e.target.value; });
+  document.getElementById('rc-manual-phone')?.addEventListener('input', (e) => { state.rcManualPhone = e.target.value; });
+  document.getElementById('rc-manual-address')?.addEventListener('input', (e) => { state.rcManualAddress = e.target.value; });
+  document.getElementById('rc-csv')?.addEventListener('input', (e) => { state.rcCsvText = e.target.value; });
+  document.getElementById('rc-note')?.addEventListener('input', (e) => {
+    state.rcNote = rcOneLine(e.target.value);
+    const box = document.getElementById('rc-sms-preview');
+    if (box) box.textContent = rcPreviewText();
+    const ready = rcFormReady();
+    ['rc-send-btn','rc-copy-btn','rc-share-btn'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (btn) btn.disabled = !ready;
+    });
+  });
+  document.getElementById('rc-send-btn')?.addEventListener('click', () => rcSubmitDryRun());
+  document.getElementById('rc-copy-btn')?.addEventListener('click', () => rcCopyText());
+  document.getElementById('rc-share-btn')?.addEventListener('click', () => rcShareText());
+}
+
+window.formatReportCardSms = formatReportCardSms;
+window.previewReportCardSms = previewReportCardSms;
+window.renderReportCard = renderReportCard;
+window.parseReportCardCsv = parseReportCardCsv;
+window.chicagoIsoDate = chicagoIsoDate;
+window.syncReportCardRoute = syncReportCardRoute;
+window.rcSelectStop = rcSelectStop;
+window.rcPick = rcPick;
+
+document.getElementById('tab-mix')?.addEventListener('click', () => openMixTab());
+document.getElementById('tab-report')?.addEventListener('click', () => openReportCardTab());
 
 // ═══════════════════════════════════════════════════════════
 //  BOOT

@@ -39,7 +39,14 @@ function readQuery(req) {
   return {
     date: params.get('date'),
     employeeID: params.get('employeeID'),
+    includeCompleted: params.get('includeCompleted'),
+    includeContact: params.get('includeContact'),
   };
+}
+
+function flagOn(value) {
+  const text = String(value == null ? '' : value).trim().toLowerCase();
+  return text === '1' || text === 'true' || text === 'yes';
 }
 
 function validDate(value) {
@@ -85,7 +92,12 @@ async function handler(req, res) {
   }
 
   try {
-    const body = await loadLawnRoute(config, { date, employeeID });
+    const body = await loadLawnRoute(config, {
+      date,
+      employeeID,
+      includeCompleted: flagOn(query.includeCompleted),
+      includeContact: flagOn(query.includeContact),
+    });
     res.status(200).json(body);
   } catch (err) {
     res.status(502).json({

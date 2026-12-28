@@ -406,6 +406,160 @@ test('loadLawnRoute reads routes, pending stops, customers, notes, and diagrams'
   assert.equal(result.properties.some(row => row.customerID === 99), false);
 });
 
+test('includeCompleted keeps pending and completed stops, and includeContact adds phone, address, and status', () => {
+  const result = baseRoute({
+    includeCompleted: true,
+    includeContact: true,
+    appointments: [
+      { appointmentID: 1, routeID: 9, customerID: 1, status: 0, date: '2026-11-03', serviceID: 110, spotID: 1 },
+      { appointmentID: 2, routeID: 9, customerID: 2, status: 1, date: '2026-11-03', serviceID: 110, spotID: 2 },
+      { appointmentID: 3, routeID: 9, customerID: 3, status: -1, date: '2026-11-03', serviceID: 110 },
+    ],
+    customers: [
+      { customerID: 1, lname: 'Brook', fname: 'K', phone1: '4795550101', address: '1 Oak', city: 'Bentonville', state: 'AR', zip: '72712' },
+      { customerID: 2, lname: 'Nguyen', fname: 'Ana', phone1: '', phone2: '4795550199', address: '2 Pine' },
+      { customerID: 3, lname: 'Gone', fname: 'Skip', phone1: '4795550000' },
+    ],
+    diagrams: [
+      { diagram: 1, customerID: 1, diagramType: 'PROPERTY ESTIMATION', measurementUnit: 'SF', measurement: 5000 },
+      { diagram: 2, customerID: 2, diagramType: 'PROPERTY ESTIMATION', measurementUnit: 'SF', measurement: 2000 },
+    ],
+  });
+  const pending = result.properties.find(row => row.appointmentID === 1);
+  const completed = result.properties.find(row => row.appointmentID === 2);
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.phone, '4795550101');
+  assert.equal(pending.address, '1 Oak, Bentonville, AR, 72712');
+  assert.equal(pending.round, 'R1');
+  assert.equal(completed.status, 'completed');
+  assert.equal(completed.phone, '4795550199');
+  assert.equal(completed.address, '2 Pine');
+  assert.equal(result.properties.some(row => row.customerID === 3), false);
+});
+
+test('default buildLawnRoute still hides completed stops and contact fields', () => {
+  const result = baseRoute({
+    appointments: [
+      { appointmentID: 1, routeID: 9, customerID: 1, status: 0, date: '2026-11-03', serviceID: 110 },
+      { appointmentID: 2, routeID: 9, customerID: 2, status: 1, date: '2026-11-03', serviceID: 110 },
+    ],
+    customers: [
+      { customerID: 1, lname: 'Brook', fname: 'K', phone1: '4795550101', address: '1 Oak' },
+      { customerID: 2, lname: 'Nguyen', fname: 'Ana', phone1: '4795550199' },
+    ],
+    diagrams: [
+      { diagram: 1, customerID: 1, diagramType: 'PROPERTY ESTIMATION', measurementUnit: 'SF', measurement: 5000 },
+    ],
+  });
+  assert.equal(result.properties.length, 1);
+  assert.equal(result.properties[0].customerID, 1);
+  assert.equal(result.properties[0].phone, undefined);
+  assert.equal(result.properties[0].status, undefined);
+});
+
+test('loadLawnRoute includeCompleted queries pending and completed, and includeContact returns phone', async () => {
+  route.resetLawnRouteCache();
+  const statuses = [];
+  const fetchImpl = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const path = String(url).split('/api/')[1];
+    assert.equal(/update|create|delete|cancel/i.test(path), false);
+    if (path === 'route/search') {
+      return json({ success: true, routes: [{ routeID: 9, assignedTech: 10254, date: '2026-11-03' }] });
+    }
+    if (path === 'appointment/search') {
+      statuses.push(body.status);
+      const status = body.status;
+      return json({
+        success: true,
+        appointments: status === 0
+          ? [{ appointmentID: 1, routeID: 9, customerID: 1, status: 0, date: '2026-11-03', serviceID: 110 }]
+          : [{ appointmentID: 2, routeID: 9, customerID: 2, status: 1, date: '2026-11-03', serviceID: 110 }],
+      });
+    }
+    if (path === 'customer/get') {
+      return json({
+        success: true,
+        customers: [
+          { customerID: 1, lname: 'Brook', fname: 'K', phone1: '4795550101', address: '1 Oak' },
+          { customerID: 2, lname: 'Nguyen', fname: 'Ana', phone1: '4795550199', address: '2 Pine' },
+        ],
+      });
+    }
+    if (path === 'note/search') return json({ success: true, notes: [] });
+    if (path === 'diagram/search') return json({ success: true, diagrams: [] });
+    throw new Error('unexpected ' + path);
+  };
+
+  const result = await route.loadLawnRoute({
+    baseUrl: 'https://flexpestcontrol.fieldroutes.com/api',
+    authenticationKey: 'k',
+    authenticationToken: 't',
+    fetchImpl,
+  }, { date: '2026-11-03', employeeID: 10254, includeCompleted: true, includeContact: true });
+
+  assert.deepEqual(statuses.sort(), [0, 1]);
+  assert.equal(result.properties.length, 2);
+  assert.equal(result.properties.find(row => row.customerID === 1).status, 'pending');
+  assert.equal(result.properties.find(row => row.customerID === 2).status, 'completed');
+  assert.equal(result.properties.find(row => row.customerID === 2).phone, '4795550199');
+});
+
+test('the route handler passes includeCompleted and includeContact only when requested', async () => {
+  const prev = saveEnv();
+  process.env.FIELDROUTES_BASE_URL = 'https://flexpestcontrol.fieldroutes.com/api';
+  process.env.FIELDROUTES_AUTH_KEY = 'test-key';
+  process.env.FIELDROUTES_AUTH_TOKEN = 'test-token';
+  const original = global.fetch;
+  const statuses = [];
+  global.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const path = String(url).split('/api/')[1];
+    if (path === 'route/search') {
+      return json({ success: true, routes: [{ routeID: 9, assignedTech: 10254, date: '2026-11-03' }] });
+    }
+    if (path === 'appointment/search') {
+      statuses.push(body.status);
+      return json({
+        success: true,
+        appointments: [{ appointmentID: body.status === 1 ? 2 : 1, routeID: 9, customerID: 1, status: body.status, date: '2026-11-03', serviceID: 110 }],
+      });
+    }
+    if (path === 'customer/get') {
+      return json({
+        success: true,
+        customers: [{ customerID: 1, lname: 'Brook', fname: 'K', phone1: '4795550101', address: '1 Oak' }],
+      });
+    }
+    if (path === 'note/search') return json({ success: true, notes: [] });
+    if (path === 'diagram/search') return json({ success: true, diagrams: [] });
+    throw new Error('unexpected ' + path);
+  };
+  try {
+    route.resetLawnRouteCache();
+    const plain = mockRes();
+    await handler({ method: 'GET', query: { date: '2026-11-03', employeeID: '10254' } }, plain);
+    assert.equal(plain.statusCode, 200);
+    assert.equal(plain.body.properties[0].phone, undefined);
+    assert.deepEqual(statuses, [0]);
+
+    route.resetLawnRouteCache();
+    statuses.length = 0;
+    const flagged = mockRes();
+    await handler({
+      method: 'GET',
+      url: '/api/fieldroutes-lawn-route?date=2026-11-03&employeeID=10254&includeCompleted=1&includeContact=1',
+    }, flagged);
+    assert.equal(flagged.statusCode, 200);
+    assert.equal(flagged.body.properties.some(row => row.status === 'completed'), true);
+    assert.equal(flagged.body.properties[0].phone, '4795550101');
+    assert.deepEqual(statuses.slice().sort(), [0, 1]);
+  } finally {
+    global.fetch = original;
+    restoreEnv(prev);
+  }
+});
+
 test('a note search that ignores customerIDs is retried per customer', async () => {
   route.resetLawnRouteCache();
   const noteSearches = [];
